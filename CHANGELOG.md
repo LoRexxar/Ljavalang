@@ -2,6 +2,29 @@
 
 All notable changes to Ljavalang are documented in this file.
 
+## [v2.1.5] - 2026-12-04
+
+### Fix 64: `record` as a plain identifier inside method bodies
+
+- `record` 是上下文关键字（JLS 3.8），在 record 声明之外是合法的
+  变量/形参/字段/方法名。`parse_block_statement` 把所有首个
+  非修饰符 token 为 `record` 的块语句无条件路由到
+  `parse_class_or_interface_declaration → parse_record_declaration`，
+  报 "Expected Identifier"，整文件 JavaSyntaxError。
+  真实形态（GeoServer 2.25.5 `vfny/geoserver/global/Log4JFormatter.java:134-135`，
+  CVE-2025-58360 战役）：`if (record.getMessage() == null) { record.setMessage("null"); }`
+  → 1545 文件 sparse 树解析覆盖 1101/1102。
+- 修复：仅 `record Identifier` 后接 `(`（或 `<` 类型参数再接 record 头）
+  的形态进本地 record 声明分支；其余保留标识符语义，落到普通
+  语句/局部变量路径。
+- 验证：tests/test_record_identifier.py 6 例（GeoServer 形态、本地/泛型
+  record 声明、`LogRecord record = ...`、孤立 `record.foo();`、类型级声明）；
+  冻结语料门收 geoserver__Log4JFormatter.java（311 文件 100%）；A/B：
+  撤修复 4 红（3 单测 + 语料门），修复后 javalang/test 141 passed
+  1 xfailed + tests/ 13 passed；下游 Kunlun-M java normalizer 冒烟
+  9 对照文件 2.1.4 vs 修复版 (node, edge) 全同，Log4JFormatter
+  ERR→OK（377/454）。
+
 ## [v2.1.4] - 2026-11-21
 
 ### Fix 63: explicit-generic invocations keep their real member
