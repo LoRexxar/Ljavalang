@@ -1470,8 +1470,22 @@ class Parser(object):
 
             i += 1
 
-        if token.value in ('class', 'enum', 'interface', 'record', '@'):
+        if token.value in ('class', 'enum', 'interface', '@'):
             return self.parse_class_or_interface_declaration()
+
+        # Fix 64: `record` is a contextual keyword (JLS 3.8) and a legal
+        # plain identifier (`LogRecord record; ... record.setMessage(x)` in
+        # GeoServer Log4JFormatter.java -- the unconditional declaration
+        # routing was a whole-file JavaSyntaxError, CVE-2025-58360 campaign).
+        # A block statement is a local record declaration only in the shape
+        # `record Identifier` + `(` (or type parameters before the header);
+        # any other follower (`.`, `=`, `;`, `(` directly ...) is the
+        # identifier inside an expression / local variable declaration.
+        if token.value == 'record':
+            _name = self.tokens.look(i + 1)
+            _after = self.tokens.look(i + 2)
+            if isinstance(_name, Identifier) and _after.value in ('(', '<'):
+                return self.parse_class_or_interface_declaration()
 
         if found_annotations or isinstance(token, BasicType):
             statement = self.parse_local_variable_declaration_statement()
