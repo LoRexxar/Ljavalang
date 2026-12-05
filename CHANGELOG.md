@@ -2,6 +2,27 @@
 
 All notable changes to Ljavalang are documented in this file.
 
+## [v2.1.6] - 2026-12-06
+
+### Fix 65: token positions after a Java 15+ text block
+
+- 文本块（`"""` … `"""`）是跨多行的单个 token，但 `read_text_block` 只推进
+  `i`/`j`，从不为 token 内部的换行更新 `current_line`/`start_of_line`
+  （块注释读取器 `read_comment` 一直有这套记账），于是文件中其后所有
+  token 的行号都提前「块内换行数」行。
+- 真实形态（Apache Fineract 1.15.0 `SearchApiResource.java` /
+  `SearchReadServiceImpl.java`，CVE-2026-64618 战役）：
+  `advancedSearch` 109 → 84（三个 swagger 文本块，4 + 9 + 12 个块内换行）；
+  sink `namedParameterJdbcTemplate.query` 249 → 187（六个 SQL 文本块）。
+  检出行落在错误行号上，repro 期望与源码无法对拍。
+- 修复：以 `"""` 开头的 String token 定位完成后，对 token 跨度做与
+  `read_comment` 相同的行记账；token 自身仍报开头的 `"""` 所在行/列。
+- 验证：tests/test_text_block_position.py 8 例（合成 + 忠实节选 + 冻结
+  语料声明行对拍）；冻结语料新增 fineract__SearchApiResource.java /
+  fineract__SearchReadServiceImpl.java（313 文件 100%）；A/B：已安装
+  2.1.5 跑同文件 7 失败 / 源码树 javalang/test + tests 162 passed
+  1 xfailed。
+
 ## [v2.1.5] - 2026-12-04
 
 ### Fix 64: `record` as a plain identifier inside method bodies
