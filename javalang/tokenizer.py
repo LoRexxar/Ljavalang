@@ -639,6 +639,19 @@ class JavaTokenizer(object):
                 continue
 
             position = Position(self.current_line, self.i - self.start_of_line, slice(self.i, self.j))
+            # Fix 65: a Java 15+ text block token spans several physical
+            # lines.  Its OWN position is the opening line (computed above);
+            # every later token must see the newlines inside it -- the same
+            # bookkeeping read_comment does for block comments.  Without it
+            # current_line lags by (inner newlines) for the rest of the file,
+            # so every declaration after a text block is reported on the
+            # wrong line (Fineract SearchApiResource: advancedSearch 109->84,
+            # SearchReadServiceImpl 249->187, CVE-2026-64618 campaign).
+            if token_type is String and self.data[self.i:self.i + 3] == '"""':
+                _sol = self.data.rfind('\n', self.i, self.j)
+                if _sol != -1:
+                    self.start_of_line = _sol
+                    self.current_line += self.data.count('\n', self.i, self.j)
             token = token_type(self.data[self.i:self.j], position, self.javadoc)
             if return_index:
                 yield token, (self.i, self.j)
